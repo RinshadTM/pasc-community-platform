@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1920" y2="1080" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#021813" />
+      <stop offset="50%" stop-color="#064E3B" />
+      <stop offset="100%" stop-color="#022C22" />
+    </linearGradient>
+    <radialGradient id="floodL" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(260 120) rotate(52) scale(860 420)">
+      <stop stop-color="#F3E5AB" stop-opacity="0.32" />
+      <stop offset="55%" stop-color="#047857" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#022C22" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="floodR" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1660 120) rotate(128) scale(860 420)">
+      <stop stop-color="#D4AF37" stop-opacity="0.3" />
+      <stop offset="55%" stop-color="#059669" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#022C22" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#bg)" />
+  <rect width="1920" height="1080" fill="url(#floodL)" />
+  <rect width="1920" height="1080" fill="url(#floodR)" />
+  <!-- Stadium Pitch Markings -->
+  <rect x="140" y="110" width="1640" height="860" rx="140" stroke="#D4AF37" stroke-opacity="0.18" stroke-width="2" />
+  <line x1="960" y1="110" x2="960" y2="970" stroke="#D4AF37" stroke-opacity="0.16" stroke-width="2" />
+  <circle cx="960" cy="540" r="160" stroke="#D4AF37" stroke-opacity="0.2" stroke-width="2" />
+  <circle cx="960" cy="540" r="8" fill="#D4AF37" fill-opacity="0.4" />
+  <!-- Subtle Turf Vignette -->
+  <rect width="1920" height="1080" fill="#021813" fill-opacity="0.32" />
+</svg>

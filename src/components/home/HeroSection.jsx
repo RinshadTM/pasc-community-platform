@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
@@ -12,8 +12,10 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { clubInfo } from '@/data/clubData';
 import { PASC_EASE } from '@/components/motion/MotionPrimitives';
+import { HeroVideoBackground } from '@/components/home/HeroVideoBackground';
 
 export function HeroSection({ onOpenRegister }) {
+  const heroRef = useRef(null);
   const prefersReduced = useReducedMotion();
 
   const scrollToEvents = () => {
@@ -23,25 +25,12 @@ export function HeroSection({ onOpenRegister }) {
 
   return (
     <section
+      ref={heroRef}
       id="hero"
       className="relative overflow-hidden bg-gradient-to-br from-[#022C22] via-[#064E3B] to-[#047857] pt-28 pb-28 sm:pt-36 sm:pb-36 text-white"
     >
-      {/* Subtle architectural grid & ambient glow */}
-      <div className="pointer-events-none absolute inset-0 bg-pasc-grid opacity-70" />
-      <motion.div
-        aria-hidden="true"
-        animate={
-          prefersReduced
-            ? undefined
-            : { scale: [1, 1.08, 1], opacity: [0.22, 0.34, 0.22] }
-        }
-        transition={{ duration: 9, repeat: Infinity, ease: 'easeInOut' }}
-        className="pointer-events-none absolute -top-24 -right-24 h-96 w-96 rounded-full bg-[#D4AF37]/25 blur-3xl"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-32 -left-24 h-96 w-96 rounded-full bg-emerald-400/15 blur-3xl"
-      />
+      {/* Full-screen cinematic sports video background with dark emerald grading & overlay */}
+      <HeroVideoBackground containerRef={heroRef} />
 
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-10">
@@ -75,7 +64,7 @@ export function HeroSection({ onOpenRegister }) {
             <p className="max-w-xl text-base sm:text-lg leading-relaxed text-emerald-100/85">
               Welcome to <strong className="text-white font-semibold">PASC Parakkalmukku</strong> — a
               modern home for arts, sports, transparent club governance, and collective social
-              progress across Kozhikode.
+              progress across Malappuram.
             </p>
 
             {/* Primary Actions */}
@@ -181,7 +170,7 @@ export function HeroSection({ onOpenRegister }) {
                 <div className="mt-4 flex items-center justify-between rounded-xl bg-[#047857]/35 px-4 py-2.5 text-xs text-emerald-100">
                   <span className="inline-flex items-center gap-2">
                     <Users className="h-4 w-4 text-[#D4AF37]" />
-                    248 Verified Members
+                    150 Verified Members
                   </span>
                   <span className="font-mono text-[11px] text-[#F3E5AB]">100% Audited</span>
                 </div>

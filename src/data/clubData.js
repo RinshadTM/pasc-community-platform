@@ -2,7 +2,7 @@ export const clubInfo = {
   name: 'PASC',
   fullName: 'Parakkalmukku Arts & Cultural Club',
   malayalamSubtitle: 'പറക്കൽമുക്ക് കലാ സാംസ്കാരിക വേദി',
-  location: 'Parakkalmukku, Kozhikode, Kerala 673572',
+  location: 'Parakkalmukku, malappuram, Kerala 679340',
   phone: '+91 98470 42190',
   email: 'contact@pascparakkalmukku.org',
   establishedYear: 2004,
@@ -24,7 +24,7 @@ export const clubStats = [
     label: 'Years of Fellowship',
     value: 12,
     suffix: ' Yrs',
-    detail: 'Serving Parakkalmukku since 2014',
+    detail: 'Serving Parakkalmukku since 2000',
     icon: 'Award',
   },
   {
@@ -49,7 +49,7 @@ export const aboutContent = {
   eyebrow: 'Our Heritage & Purpose',
   title: 'A vibrant home for culture, youth leadership, and community harmony.',
   description:
-    'Founded in 2014 in the heart of Parakkalmukku, PASC brings together artists, students, elders, and volunteers under one roof. From reviving Kerala’s timeless folk traditions to organizing sports tournaments and educational support drives, every initiative is powered by transparent member governance.',
+    'Founded in 2000in the heart of Parakkalmukku, PASC brings together artists, students, elders, and volunteers under one roof. From reviving Kerala’s timeless folk traditions to organizing sports tournaments and educational support drives, every initiative is powered by transparent member governance.',
   pillars: [
     {
       title: 'Cultural Preservation',
@@ -196,7 +196,7 @@ export const upcomingEvents = [
     category: 'Cultural Festival',
     date: '2026-12-27',
     time: '5:30 PM – 10:00 PM',
-    venue: 'PASC Open Air Auditorium, Parakkalmukku',
+    venue: 'PASC school Auditorium, Parakkalmukku',
     spotsLeft: 42,
     description:
       'Annual flagship evening of classical dance, folk ensemble performances, and local talent awards.',
@@ -220,7 +220,7 @@ export const upcomingEvents = [
     category: 'Sports',
     date: '2027-01-24',
     time: '6:30 PM – 9:30 PM',
-    venue: 'Parakkalmukku Panchayat Ground',
+    venue: 'Parakkalmukku school Ground',
     spotsLeft: 18,
     description:
       'Inter-ward knockout tournament celebrating youth sportsmanship and community spirit.',
