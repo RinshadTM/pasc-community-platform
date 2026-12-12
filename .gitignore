@@ -8,12 +8,6 @@ node_modules/
 
 # Build outputs
 dist/
-web/dist/
-api/dist/
-
-# Uploaded files
-api/uploads/*
-!api/uploads/.gitkeep
 
 # Logs & OS
 *.log
