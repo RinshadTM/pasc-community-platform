@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@theme {
+  --color-pasc-emerald: #047857;
+  --color-pasc-emerald-light: #059669;
+  --color-pasc-emerald-dark: #064E3B;
+  --color-pasc-emerald-deep: #022C22;
+  --color-pasc-bg: #F8FAF9;
+  --color-pasc-surface: #FFFFFF;
+  --color-pasc-gold: #D4AF37;
+  --color-pasc-gold-soft: #F3E5AB;
+  --color-pasc-gold-dark: #A67C00;
+  --color-pasc-text: #1F2937;
+  --color-pasc-muted: #6B7280;
+  --color-pasc-border: #E5ECE9;
+
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --shadow-card: 0 1px 3px rgba(6, 78, 59, 0.05), 0 8px 24px -4px rgba(6, 78, 59, 0.06);
+  --shadow-card-hover: 0 4px 12px rgba(6, 78, 59, 0.08), 0 20px 36px -8px rgba(4, 120, 87, 0.14);
+  --shadow-gold: 0 8px 24px -4px rgba(212, 175, 55, 0.28);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-pasc-bg);
+    color: var(--color-pasc-text);
+  }
+
+  h1, h2, h3, .font-heading {
+    letter-spacing: -0.02em;
+  }
+
+  /* Custom subtle scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #F1F5F3;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #CBD8D2;
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #047857;
+  }
+}
+
+/* Subtle architectural grid pattern for hero & CTA surfaces */
+.bg-pasc-grid {
+  background-image:
+    linear-gradient(to right, rgba(212, 175, 55, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(212, 175, 55, 0.07) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.bg-pasc-dots {
+  background-image: radial-gradient(rgba(4, 120, 87, 0.12) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
