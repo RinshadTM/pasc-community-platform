@@ -1,22 +1,34 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Award, Phone, MapPin, Shield } from 'lucide-react';
 import { PublicLayout } from '@/layouts/PublicLayout';
 import { PageHero } from '@/components/ui/PageHero';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { PageTransition, StaggerGrid, StaggerItem } from '@/components/motion/MotionPrimitives';
-import { committeeRoster } from '@/data/adminData';
+import { committeeRoster as fallbackRoster } from '@/data/adminData';
+import { api } from '@/services/api';
 import { cn } from '@/utils/cn';
 
 const terms = ['All', '2025–2027', '2023–2025'];
 
 export function CommitteePage() {
+  const [roster, setRoster] = useState(fallbackRoster);
   const [selectedTerm, setSelectedTerm] = useState('All');
+
+  useEffect(() => {
+    api
+      .get('/committee')
+      .then((res) => {
+        const list = res.data?.data?.committee;
+        if (Array.isArray(list) && list.length > 0) setRoster(list);
+      })
+      .catch(() => {});
+  }, []);
 
   const filtered =
     selectedTerm === 'All'
-      ? committeeRoster
-      : committeeRoster.filter((c) => c.term === selectedTerm);
+      ? roster
+      : roster.filter((c) => c.term === selectedTerm);
 
   return (
     <PublicLayout>

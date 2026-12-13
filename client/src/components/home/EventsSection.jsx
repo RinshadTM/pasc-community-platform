@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Calendar, Clock, MapPin, TicketCheck, Users } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
@@ -6,7 +6,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { StaggerGrid, StaggerItem } from '@/components/motion/MotionPrimitives';
-import { upcomingEvents } from '@/data/clubData';
+import { upcomingEvents as fallbackEvents } from '@/data/clubData';
+import { api, getApiErrorMessage } from '@/services/api';
 
 function getDateParts(dateStr) {
   const date = new Date(dateStr);
@@ -18,15 +19,35 @@ function getDateParts(dateStr) {
 }
 
 export function EventsSection() {
+  const [events, setEvents] = useState(fallbackEvents);
   const [reservedIds, setReservedIds] = useState([]);
 
-  const handleRsvp = (eventItem) => {
+  useEffect(() => {
+    api
+      .get('/events?status=Upcoming')
+      .then((res) => {
+        const list = res.data?.data?.events;
+        if (Array.isArray(list) && list.length > 0) setEvents(list.slice(0, 4));
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleRsvp = async (eventItem) => {
     if (reservedIds.includes(eventItem.id)) {
       toast('You have already reserved a seat for this event.', { icon: '🎟️' });
       return;
     }
-    setReservedIds((prev) => [...prev, eventItem.id]);
-    toast.success(`Seat reserved for "${eventItem.title}"!`);
+    try {
+      const res = await api.post(`/events/${eventItem.id}/rsvp`, {});
+      const updated = res.data?.data?.event;
+      if (updated) {
+        setEvents((prev) => prev.map((e) => (e.id === eventItem.id ? updated : e)));
+      }
+      setReservedIds((prev) => [...prev, eventItem.id]);
+      toast.success(res.data?.message || `Seat reserved for "${eventItem.title}"!`);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    }
   };
 
   return (
@@ -39,7 +60,7 @@ export function EventsSection() {
         />
 
         <StaggerGrid className="mt-14 grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {upcomingEvents.map((eventItem) => {
+          {events.map((eventItem) => {
             const { day, month, year } = getDateParts(eventItem.date);
             const isReserved = reservedIds.includes(eventItem.id);
 
@@ -89,7 +110,7 @@ export function EventsSection() {
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5ECE9] pt-4">
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4B5563]">
                       <Users className="h-3.5 w-3.5 text-[#047857]" />
-                      {Math.max(0, eventItem.spotsLeft - (isReserved ? 1 : 0))} spots available
+                      {Math.max(0, eventItem.spotsLeft ?? 0)} spots available
                     </span>
 
                     <Button

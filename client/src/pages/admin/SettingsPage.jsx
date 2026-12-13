@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Save, ShieldCheck } from 'lucide-react';
 import { AdminLayout } from '@/layouts/AdminLayout';
@@ -7,6 +7,7 @@ import { Input, Select } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { PageTransition } from '@/components/motion/MotionPrimitives';
 import { clubInfo } from '@/data/clubData';
+import { api, getApiErrorMessage } from '@/services/api';
 
 export function SettingsPage() {
   const [settings, setSettings] = useState({
@@ -20,10 +21,44 @@ export function SettingsPage() {
     enableDigitalQrCards: true,
     defaultLanguage: 'English + Malayalam',
   });
+  const [saving, setSaving] = useState(false);
 
-  const handleSave = (e) => {
+  useEffect(() => {
+    api
+      .get('/settings')
+      .then((res) => {
+        const s = res.data?.data?.settings;
+        if (s) {
+          setSettings({
+            clubName: s.clubName || clubInfo.fullName,
+            malayalamName: s.malayalamName || clubInfo.malayalamSubtitle,
+            annualFee: String(s.annualFee ?? clubInfo.annualFee),
+            upiId: s.upiId || 'pascparakkalmukku@okaxis',
+            email: s.email || clubInfo.email,
+            phone: s.phone || clubInfo.phone,
+            requireCommitteeApproval: s.requireCommitteeApproval ?? true,
+            enableDigitalQrCards: s.enableDigitalQrCards ?? true,
+            defaultLanguage: s.defaultLanguage || 'English + Malayalam',
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSave = async (e) => {
     e.preventDefault();
-    toast.success('Club platform settings saved successfully!');
+    setSaving(true);
+    try {
+      await api.put('/settings', {
+        ...settings,
+        annualFee: Number(settings.annualFee) || 300,
+      });
+      toast.success('Club platform settings saved successfully!');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -137,9 +172,9 @@ export function SettingsPage() {
           </Card>
 
           <div className="flex justify-end">
-            <Button type="submit" variant="primary" size="lg">
+            <Button type="submit" variant="primary" size="lg" disabled={saving}>
               <Save className="h-4 w-4" />
-              Save Settings
+              {saving ? 'Saving...' : 'Save Settings'}
             </Button>
           </div>
         </form>

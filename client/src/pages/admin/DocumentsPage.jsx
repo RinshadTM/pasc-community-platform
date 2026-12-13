@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   Download,
@@ -8,6 +8,7 @@ import {
   FolderOpen,
   Plus,
   Search,
+  Trash2,
   UploadCloud,
 } from 'lucide-react';
 import { AdminLayout } from '@/layouts/AdminLayout';
@@ -17,27 +18,46 @@ import { Button } from '@/components/ui/Button';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { PageTransition, StaggerGrid, StaggerItem } from '@/components/motion/MotionPrimitives';
-import { sharedDocumentsData } from '@/data/adminData';
+import { api, API_BASE_URL, getApiErrorMessage } from '@/services/api';
 import { formatDate } from '@/utils/formatters';
 import { cn } from '@/utils/cn';
 
 const docCategories = ['All', 'Financial', 'Governance', 'Events', 'Forms', 'Sports'];
 
 export function DocumentsPage() {
-  const [docs, setDocs] = useState(sharedDocumentsData);
+  const [docs, setDocs] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState('All');
   const [search, setSearch] = useState('');
   const [previewDoc, setPreviewDoc] = useState(null);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const [newDoc, setNewDoc] = useState({
     title: '',
-    category: 'Circulars',
+    category: 'Governance',
     format: 'PDF',
     access: 'All Members',
     summary: '',
     fileName: 'Club_Circular_2026.pdf',
+    file: null,
   });
+
+  const loadDocs = async () => {
+    setLoading(true);
+    try {
+      const res = await api.get('/documents');
+      setDocs(res.data?.data?.documents || []);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadDocs();
+  }, []);
 
   const filtered = docs.filter((d) => {
     const matchesCat = category === 'All' || d.category === category;
@@ -49,41 +69,62 @@ export function DocumentsPage() {
 
   const handleDownload = (doc) => {
     setDocs((prev) =>
-      prev.map((d) => (d.id === doc.id ? { ...d, downloads: d.downloads + 1 } : d))
+      prev.map((d) => (d.mongoId === doc.mongoId ? { ...d, downloads: d.downloads + 1 } : d))
     );
-    toast.success(`Downloading "${doc.title}" (${doc.format}, ${doc.size})`);
+    window.open(`${API_BASE_URL}/documents/${doc.mongoId}/download`, '_blank', 'noopener,noreferrer');
+    toast.success(`Downloading "${doc.title}"`);
   };
 
-  const handleUpload = (e) => {
+  const handleUpload = async (e) => {
     e.preventDefault();
     if (!newDoc.title.trim()) {
       toast.error('Please enter a document title.');
       return;
     }
-    const created = {
-      id: `DOC-${String(docs.length + 1).padStart(3, '0')}`,
-      title: newDoc.title.trim(),
-      category: newDoc.category === 'Circulars' ? 'Governance' : newDoc.category,
-      format: newDoc.format,
-      size: '520 KB',
-      uploadedBy: 'Abdul Rasheed K.P.',
-      uploadedAt: new Date().toISOString().slice(0, 10),
-      downloads: 0,
-      access: newDoc.access,
-      summary:
-        newDoc.summary.trim() || `Shared ${newDoc.format} document (${newDoc.fileName}).`,
-    };
-    setDocs((prev) => [created, ...prev]);
-    setUploadOpen(false);
-    setNewDoc({
-      title: '',
-      category: 'Governance',
-      format: 'PDF',
-      access: 'All Members',
-      summary: '',
-      fileName: 'Club_Circular_2026.pdf',
-    });
-    toast.success('Document uploaded to sharing vault!');
+
+    setSubmitting(true);
+    try {
+      const formData = new FormData();
+      formData.append('title', newDoc.title.trim());
+      formData.append('category', newDoc.category);
+      formData.append('format', newDoc.format);
+      formData.append('access', newDoc.access);
+      formData.append('summary', newDoc.summary.trim());
+      formData.append('fileName', newDoc.fileName);
+      if (newDoc.file) {
+        formData.append('file', newDoc.file);
+      }
+
+      const res = await api.post('/documents', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setDocs((prev) => [res.data.data.document, ...prev]);
+      setUploadOpen(false);
+      setNewDoc({
+        title: '',
+        category: 'Governance',
+        format: 'PDF',
+        access: 'All Members',
+        summary: '',
+        fileName: 'Club_Circular_2026.pdf',
+        file: null,
+      });
+      toast.success('Document uploaded to sharing vault!');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (doc) => {
+    try {
+      await api.delete(`/documents/${doc.mongoId}`);
+      setDocs((prev) => prev.filter((d) => d.mongoId !== doc.mongoId));
+      toast.success('Document deleted.');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    }
   };
 
   return (
@@ -134,55 +175,61 @@ export function DocumentsPage() {
           </div>
         </Card>
 
-        {/* Document Cards */}
-        <StaggerGrid className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((doc) => {
-            const Icon = doc.format === 'XLSX' ? FileSpreadsheet : FileText;
-            return (
-              <StaggerItem key={doc.id}>
-                <Card hoverable className="h-full p-6 flex flex-col justify-between gap-4">
-                  <div>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#047857]">
-                        <Icon className="h-5 w-5" />
+        {loading ? (
+          <Card className="p-8 text-center text-sm text-[#6B7280]">Loading documents...</Card>
+        ) : (
+          <StaggerGrid className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {filtered.map((doc) => {
+              const Icon = doc.format === 'XLSX' ? FileSpreadsheet : FileText;
+              return (
+                <StaggerItem key={doc.mongoId}>
+                  <Card hoverable className="h-full p-6 flex flex-col justify-between gap-4">
+                    <div>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#047857]">
+                          <Icon className="h-5 w-5" />
+                        </div>
+                        <div className="flex gap-1.5">
+                          <Badge variant="gold">{doc.format}</Badge>
+                          <Badge variant="neutral">{doc.size}</Badge>
+                        </div>
                       </div>
-                      <div className="flex gap-1.5">
-                        <Badge variant="gold">{doc.format}</Badge>
-                        <Badge variant="neutral">{doc.size}</Badge>
-                      </div>
+
+                      <h3 className="mt-4 text-base font-bold text-[#064E3B] leading-snug">
+                        {doc.title}
+                      </h3>
+                      <p className="mt-2 text-xs leading-relaxed text-[#4B5563]">{doc.summary}</p>
                     </div>
 
-                    <h3 className="mt-4 text-base font-bold text-[#064E3B] leading-snug">
-                      {doc.title}
-                    </h3>
-                    <p className="mt-2 text-xs leading-relaxed text-[#4B5563]">{doc.summary}</p>
-                  </div>
-
-                  <div className="space-y-3 pt-3 border-t border-[#E5ECE9]">
-                    <div className="flex items-center justify-between text-[11px] text-[#6B7280]">
-                      <span>By {doc.uploadedBy}</span>
-                      <span>{formatDate(doc.uploadedAt)}</span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-mono text-[#047857]">
-                        {doc.downloads} downloads
-                      </span>
-                      <div className="flex gap-2">
-                        <Button variant="outline" size="sm" onClick={() => setPreviewDoc(doc)}>
-                          <Eye className="h-3.5 w-3.5" />
-                          Preview
-                        </Button>
-                        <Button variant="primary" size="sm" onClick={() => handleDownload(doc)}>
-                          <Download className="h-3.5 w-3.5" />
-                        </Button>
+                    <div className="space-y-3 pt-3 border-t border-[#E5ECE9]">
+                      <div className="flex items-center justify-between text-[11px] text-[#6B7280]">
+                        <span>By {doc.uploadedBy}</span>
+                        <span>{formatDate(doc.uploadedAt)}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-mono text-[#047857]">
+                          {doc.downloads} downloads
+                        </span>
+                        <div className="flex gap-1.5">
+                          <Button variant="outline" size="sm" onClick={() => setPreviewDoc(doc)}>
+                            <Eye className="h-3.5 w-3.5" />
+                            Preview
+                          </Button>
+                          <Button variant="primary" size="sm" onClick={() => handleDownload(doc)}>
+                            <Download className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button variant="outline" size="sm" onClick={() => handleDelete(doc)}>
+                            <Trash2 className="h-3.5 w-3.5 text-red-600" />
+                          </Button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </Card>
-              </StaggerItem>
-            );
-          })}
-        </StaggerGrid>
+                  </Card>
+                </StaggerItem>
+              );
+            })}
+          </StaggerGrid>
+        )}
       </PageTransition>
 
       {/* Preview Modal */}
@@ -275,7 +322,7 @@ export function DocumentsPage() {
                 const file = e.target.files?.[0];
                 if (file) {
                   const ext = file.name.split('.').pop()?.toUpperCase() || 'PDF';
-                  setNewDoc((prev) => ({ ...prev, fileName: file.name, format: ext }));
+                  setNewDoc((prev) => ({ ...prev, fileName: file.name, format: ext, file }));
                 }
               }}
             />
@@ -284,8 +331,8 @@ export function DocumentsPage() {
             <Button variant="ghost" onClick={() => setUploadOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
-              Publish Document
+            <Button type="submit" variant="primary" disabled={submitting}>
+              {submitting ? 'Uploading...' : 'Publish Document'}
             </Button>
           </div>
         </form>

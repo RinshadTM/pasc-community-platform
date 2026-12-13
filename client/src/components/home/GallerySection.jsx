@@ -4,7 +4,8 @@ import { ChevronLeft, ChevronRight, Expand, Image as ImageIcon, Sparkles } from 
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { SectionHeading } from '@/components/ui/SectionHeading';
-import { galleryItems } from '@/data/clubData';
+import { galleryItems as fallbackGalleryItems } from '@/data/clubData';
+import { api, resolveAssetUrl } from '@/services/api';
 import { cn } from '@/utils/cn';
 import { PASC_EASE, Reveal } from '@/components/motion/MotionPrimitives';
 
@@ -34,7 +35,7 @@ function GalleryThumbnail({ item, index, onSelect, prefersReduced }) {
       <div className={cn('relative aspect-[4/3] w-full overflow-hidden bg-gradient-to-br', item.tone)}>
         {!imgError ? (
           <img
-            src={item.image}
+            src={resolveAssetUrl(item.image)}
             alt={item.title}
             loading="lazy"
             onError={() => setImgError(true)}
@@ -83,16 +84,27 @@ function GalleryThumbnail({ item, index, onSelect, prefersReduced }) {
 }
 
 export function GallerySection() {
+  const [items, setItems] = useState(fallbackGalleryItems);
   const [activeCategory, setActiveCategory] = useState('All');
   const [selectedItem, setSelectedItem] = useState(null);
   const [modalImgError, setModalImgError] = useState(false);
   const [slideDirection, setSlideDirection] = useState(1);
   const prefersReduced = useReducedMotion();
 
+  useEffect(() => {
+    api
+      .get('/gallery')
+      .then((res) => {
+        const list = res.data?.data?.items;
+        if (Array.isArray(list) && list.length > 0) setItems(list);
+      })
+      .catch(() => {});
+  }, []);
+
   const filtered =
     activeCategory === 'All'
-      ? galleryItems
-      : galleryItems.filter((item) => item.category === activeCategory);
+      ? items
+      : items.filter((item) => item.category === activeCategory);
 
   const selectedIndex = selectedItem
     ? filtered.findIndex((item) => item.id === selectedItem.id)
@@ -236,7 +248,7 @@ export function GallerySection() {
                 >
                   {!modalImgError ? (
                     <img
-                      src={selectedItem.image}
+                      src={resolveAssetUrl(selectedItem.image)}
                       alt={selectedItem.title}
                       onError={() => setModalImgError(true)}
                       className="h-full w-full object-cover"

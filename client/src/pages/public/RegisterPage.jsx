@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { CheckCircle2, QrCode, ShieldCheck, Wallet } from 'lucide-react';
 import { PublicLayout } from '@/layouts/PublicLayout';
@@ -9,19 +10,25 @@ import { Input, Select, Textarea } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { PageTransition } from '@/components/motion/MotionPrimitives';
 import { clubInfo } from '@/data/clubData';
+import { useAuth } from '@/context/AuthContext';
+import { getApiErrorMessage } from '@/services/api';
 
 const initialState = {
   fullName: '',
   phone: '',
   email: '',
+  password: '',
   ward: 'Ward 2 - Central',
   wing: 'Arts & Cultural Wing',
   paymentMethod: 'UPI',
+  upiTransactionId: '',
   notes: '',
 };
 
 export function RegisterPage() {
+  const { register } = useAuth();
   const [form, setForm] = useState(initialState);
+  const [submitting, setSubmitting] = useState(false);
   const [submittedApplicant, setSubmittedApplicant] = useState(null);
 
   const initials = (form.fullName || 'New Member')
@@ -31,15 +38,42 @@ export function RegisterPage() {
     .map((p) => p[0].toUpperCase())
     .join('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.fullName.trim() || !form.phone.trim()) {
-      toast.error('Full name and phone number are required.');
+    if (!form.fullName.trim() || !form.phone.trim() || !form.password) {
+      toast.error('Full name, phone number, and password are required.');
       return;
     }
-    setSubmittedApplicant({ ...form, refId: `PASC-REQ-${Math.floor(1000 + Math.random() * 9000)}` });
-    toast.success(`Application submitted for ${form.fullName}!`);
-    setForm(initialState);
+    if (form.password.length < 6) {
+      toast.error('Password must be at least 6 characters long.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const result = await register({
+        fullName: form.fullName.trim(),
+        phone: form.phone.trim(),
+        email: form.email.trim() || undefined,
+        password: form.password,
+        ward: form.ward,
+        wing: form.wing,
+        paymentMethod: form.paymentMethod,
+        upiTransactionId: form.upiTransactionId.trim(),
+        notes: form.notes.trim(),
+      });
+      setSubmittedApplicant({
+        fullName: form.fullName.trim(),
+        paymentMethod: form.paymentMethod,
+        refId: result.applicationRef,
+      });
+      toast.success(result.message || `Application submitted for ${form.fullName}!`);
+      setForm(initialState);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Failed to submit membership application.'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -69,8 +103,11 @@ export function RegisterPage() {
                         Application Logged ({submittedApplicant.refId})
                       </p>
                       <p className="mt-0.5 text-xs">
-                        Thank you, {submittedApplicant.fullName}. Preferred method:{' '}
-                        {submittedApplicant.paymentMethod} (₹{clubInfo.annualFee}).
+                        Thank you, {submittedApplicant.fullName}. Status: Pending Admin Approval •
+                        Method: {submittedApplicant.paymentMethod} (₹{clubInfo.annualFee}).{' '}
+                        <Link to="/member" className="font-semibold underline">
+                          Track status in Member Portal →
+                        </Link>
                       </p>
                     </div>
                   </div>
@@ -103,6 +140,17 @@ export function RegisterPage() {
                       onChange={(e) => setForm({ ...form, email: e.target.value })}
                       placeholder="name@example.com"
                     />
+                    <Input
+                      label="Portal Password"
+                      type="password"
+                      value={form.password}
+                      onChange={(e) => setForm({ ...form, password: e.target.value })}
+                      placeholder="Minimum 6 characters"
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Select
                       label="Ward / Locality"
                       value={form.ward}
@@ -115,9 +163,6 @@ export function RegisterPage() {
                       <option value="Ward 5 - West">Ward 5 - West</option>
                       <option value="Ward 6 - North">Ward 6 - North</option>
                     </Select>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Select
                       label="Club Wing Interest"
                       value={form.wing}
@@ -128,6 +173,9 @@ export function RegisterPage() {
                       <option value="Library & Literacy">Library &amp; Literacy</option>
                       <option value="Social Welfare & Care">Social Welfare &amp; Care</option>
                     </Select>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Select
                       label="Annual Fee Payment Method"
                       value={form.paymentMethod}
@@ -136,6 +184,14 @@ export function RegisterPage() {
                       <option value="UPI">UPI (₹300 / Year)</option>
                       <option value="Cash">Cash at Club Office (₹300)</option>
                     </Select>
+                    {form.paymentMethod === 'UPI' && (
+                      <Input
+                        label="UPI Ref / UTR (Optional)"
+                        value={form.upiTransactionId}
+                        onChange={(e) => setForm({ ...form, upiTransactionId: e.target.value })}
+                        placeholder="Enter UTR if already paid"
+                      />
+                    )}
                   </div>
 
                   <Textarea
@@ -146,8 +202,8 @@ export function RegisterPage() {
                     placeholder="Share any artistic, sports, or community volunteer interests..."
                   />
 
-                  <Button type="submit" variant="primary" size="lg" className="w-full sm:w-auto">
-                    Submit Membership Application
+                  <Button type="submit" variant="primary" size="lg" className="w-full sm:w-auto" disabled={submitting}>
+                    {submitting ? 'Submitting Application...' : 'Submit Membership Application'}
                   </Button>
                 </form>
               </Card>

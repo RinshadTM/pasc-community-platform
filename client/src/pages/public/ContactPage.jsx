@@ -8,6 +8,7 @@ import { Input, Select, Textarea } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { PageTransition } from '@/components/motion/MotionPrimitives';
 import { clubInfo } from '@/data/clubData';
+import { api, getApiErrorMessage } from '@/services/api';
 
 export function ContactPage() {
   const [form, setForm] = useState({
@@ -16,15 +17,24 @@ export function ContactPage() {
     topic: 'Membership Inquiry',
     message: '',
   });
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.name.trim() || !form.message.trim()) {
       toast.error('Please fill in your name and message.');
       return;
     }
-    toast.success('Message sent! Our Secretary desk will respond shortly.');
-    setForm({ name: '', phone: '', topic: 'Membership Inquiry', message: '' });
+    setSubmitting(true);
+    try {
+      const res = await api.post('/inquiries', form);
+      toast.success(res.data?.message || 'Message sent! Our Secretary desk will respond shortly.');
+      setForm({ name: '', phone: '', topic: 'Membership Inquiry', message: '' });
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -144,9 +154,9 @@ export function ContactPage() {
                     />
 
                     <div className="pt-2">
-                      <Button type="submit" variant="primary" size="lg">
+                      <Button type="submit" variant="primary" size="lg" disabled={submitting}>
                         <Send className="h-4 w-4" />
-                        Send Inquiry
+                        {submitting ? 'Sending...' : 'Send Inquiry'}
                       </Button>
                     </div>
                   </form>

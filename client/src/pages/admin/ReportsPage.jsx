@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   Bar,
@@ -19,15 +19,30 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { AnimatedCounter } from '@/components/ui/AnimatedCounter';
 import { PageTransition } from '@/components/motion/MotionPrimitives';
-import {
-  expenseBreakdownSeries,
-  paymentCollectionSeries,
-  wardDistributionSeries,
-} from '@/data/adminData';
+import { api, getApiErrorMessage } from '@/services/api';
 import { formatCurrency } from '@/utils/formatters';
 
 export function ReportsPage() {
+  const [data, setData] = useState(null);
+
+  useEffect(() => {
+    api
+      .get('/dashboard/admin')
+      .then((res) => setData(res.data?.data || null))
+      .catch((err) => toast.error(getApiErrorMessage(err)));
+  }, []);
+
+  const paymentCollectionSeries = data?.charts?.paymentCollectionSeries || [];
+  const expenseBreakdownSeries = data?.charts?.expenseBreakdownSeries || [];
+  const wardDistributionSeries = data?.charts?.wardDistributionSeries || [];
+  const totals = data?.charts?.totals || { totalCollectedAllTime: 0, upiTotal: 0, cashTotal: 0 };
+  const totalActiveMembers = data?.kpis?.totalActiveMembers || 0;
+
   const totalExpenses = expenseBreakdownSeries.reduce((sum, e) => sum + e.value, 0);
+  const upiPct = totals.totalCollectedAllTime
+    ? Math.round((totals.upiTotal / totals.totalCollectedAllTime) * 100)
+    : 0;
+  const cashPct = totals.totalCollectedAllTime ? 100 - upiPct : 0;
 
   const handleExportCsv = () => {
     const csvRows = [
@@ -39,10 +54,10 @@ export function ReportsPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'PASC_2026_Fee_Analytics.csv';
+    link.download = 'PASC_Fee_Analytics.csv';
     link.click();
     URL.revokeObjectURL(url);
-    toast.success('Exported PASC_2026_Fee_Analytics.csv!');
+    toast.success('Exported PASC_Fee_Analytics.csv!');
   };
 
   return (
@@ -66,14 +81,16 @@ export function ReportsPage() {
           <Card className="p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
-                H2 Total Collections
+                Total Verified Collections
               </span>
               <TrendingUp className="h-5 w-5 text-[#047857]" />
             </div>
             <p className="mt-2 font-mono text-3xl font-bold text-[#064E3B]">
-              <AnimatedCounter value={102000} prefix="₹" />
+              <AnimatedCounter value={totals.totalCollectedAllTime} prefix="₹" />
             </p>
-            <p className="mt-1 text-xs text-[#6B7280]">70.6% via UPI • 29.4% via Cash</p>
+            <p className="mt-1 text-xs text-[#6B7280]">
+              {upiPct}% via UPI • {cashPct}% via Cash
+            </p>
           </Card>
 
           <Card className="p-5">
@@ -86,7 +103,9 @@ export function ReportsPage() {
             <p className="mt-2 font-mono text-3xl font-bold text-[#064E3B]">
               <AnimatedCounter value={totalExpenses} prefix="₹" />
             </p>
-            <p className="mt-1 text-xs text-[#6B7280]">Across 5 club budget categories</p>
+            <p className="mt-1 text-xs text-[#6B7280]">
+              Across {expenseBreakdownSeries.length} club budget categories
+            </p>
           </Card>
 
           <Card className="p-5">
@@ -97,9 +116,9 @@ export function ReportsPage() {
               <Users className="h-5 w-5 text-[#047857]" />
             </div>
             <p className="mt-2 font-mono text-3xl font-bold text-[#064E3B]">
-              <AnimatedCounter value={6} suffix=" Wards" />
+              <AnimatedCounter value={wardDistributionSeries.length} suffix=" Wards" />
             </p>
-            <p className="mt-1 text-xs text-[#6B7280]">248 verified members total</p>
+            <p className="mt-1 text-xs text-[#6B7280]">{totalActiveMembers} verified members total</p>
           </Card>
         </div>
 
@@ -110,7 +129,7 @@ export function ReportsPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <CardTitle>Program Expenditure Mix</CardTitle>
-                  <CardDescription>FY 2026 allocation by club wing</CardDescription>
+                  <CardDescription>Annual allocation by club wing</CardDescription>
                 </div>
                 <Badge variant="gold">Audited</Badge>
               </div>

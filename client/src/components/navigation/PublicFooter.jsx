@@ -15,8 +15,10 @@ const quickLinks = [
 
 const governanceLinks = [
   { label: 'Membership Registration', to: '/register' },
-  { label: 'Club Rules (Niyamavali)', to: '/admin/rules' },
-  { label: 'Meeting Minutes Archive', to: '/admin/minutes' },
+  { label: 'Member Login / Portal', to: '/member' },
+  { label: 'Club Announcements', to: '/announcements' },
+  { label: 'Club Rules (Niyamavali)', to: '/rules' },
+  { label: 'Meeting Minutes Archive', to: '/minutes' },
   { label: 'Admin Dashboard', to: '/admin/dashboard' },
 ];
 

@@ -1,13 +1,28 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Award, Shield } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { StaggerGrid, StaggerItem } from '@/components/motion/MotionPrimitives';
-import { committeeMembers } from '@/data/clubData';
+import { committeeMembers as fallbackCommittee } from '@/data/clubData';
+import { api } from '@/services/api';
 import { cn } from '@/utils/cn';
 
 export function CommitteeSection() {
+  const [members, setMembers] = useState(fallbackCommittee);
+
+  useEffect(() => {
+    api
+      .get('/committee')
+      .then((res) => {
+        const list = res.data?.data?.committee;
+        if (Array.isArray(list) && list.length > 0) {
+          setMembers(list.filter((c) => c.status !== 'Emeritus').slice(0, 6));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   return (
     <section id="committee" className="py-20 sm:py-24 bg-[#F8FAF9]">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -18,7 +33,7 @@ export function CommitteeSection() {
         />
 
         <StaggerGrid className="mt-14 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {committeeMembers.map((member) => (
+          {members.map((member) => (
             <StaggerItem key={member.id}>
               <Card
                 hoverable

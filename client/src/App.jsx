@@ -3,12 +3,18 @@ import { BrowserRouter } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import { Toaster } from 'react-hot-toast';
 import { AppRoutes } from '@/routes/AppRoutes';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { AuthProvider } from '@/context/AuthContext';
 
 export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
-        <AppRoutes />
+        <AuthProvider>
+          <ErrorBoundary>
+            <AppRoutes />
+          </ErrorBoundary>
+        </AuthProvider>
         <Toaster
           position="top-right"
           toastOptions={{

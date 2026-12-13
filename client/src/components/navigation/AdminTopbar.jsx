@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import toast from 'react-hot-toast';
 import {
   Bell,
   ChevronDown,
   ExternalLink,
+  LogOut,
   Menu,
   Search,
   Settings,
@@ -13,39 +15,52 @@ import {
 import { adminNavGroups } from '@/components/navigation/AdminSidebar';
 import { Badge } from '@/components/ui/Badge';
 import { PASC_EASE } from '@/components/motion/MotionPrimitives';
-
-const initialNotifications = [
-  {
-    id: 'n1',
-    title: '3 membership requests awaiting review',
-    time: '12 mins ago',
-    unread: true,
-  },
-  {
-    id: 'n2',
-    title: 'UPI ₹300 payment verified — Arjun Menon',
-    time: '1 hour ago',
-    unread: true,
-  },
-  {
-    id: 'n3',
-    title: 'Kalotsavam 2026 schedule PDF uploaded',
-    time: 'Yesterday',
-    unread: false,
-  },
-];
+import { useAuth } from '@/context/AuthContext';
+import { api } from '@/services/api';
+import { formatDate } from '@/utils/formatters';
 
 export function AdminTopbar({ onOpenMobileSidebar }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const prefersReduced = useReducedMotion();
+  const { user, logout } = useAuth();
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [notifications, setNotifications] = useState(initialNotifications);
+  const [notifications, setNotifications] = useState([]);
   const dropdownContainerRef = useRef(null);
 
   const allItems = adminNavGroups.flatMap((g) => g.items);
   const currentNav = allItems.find((i) => i.to === location.pathname);
   const pageTitle = currentNav?.label || 'Admin Portal';
+
+  const initials = (user?.name || 'AD')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join('');
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get('/dashboard/admin')
+      .then((res) => {
+        if (!active) return;
+        const activities = res.data?.data?.recentActivities || [];
+        setNotifications(
+          activities.slice(0, 4).map((act) => ({
+            id: act.id,
+            title: act.title,
+            time: formatDate(act.createdAt),
+            unread: true,
+          }))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [location.pathname]);
 
   const unreadCount = notifications.filter((n) => n.unread).length;
 
@@ -176,11 +191,11 @@ export function AdminTopbar({ onOpenMobileSidebar }) {
             className="flex items-center gap-2.5 rounded-xl border border-[#E5ECE9] bg-white py-1 pl-1.5 pr-2.5 hover:bg-[#F8FAF9] transition-colors cursor-pointer"
           >
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#064E3B] text-xs font-bold text-[#F3E5AB]">
-              AR
+              {initials}
             </div>
             <div className="hidden sm:block text-left leading-tight">
-              <p className="text-xs font-semibold text-[#1F2937]">Abdul Rasheed</p>
-              <p className="text-[10px] text-[#6B7280]">President</p>
+              <p className="text-xs font-semibold text-[#1F2937]">{user?.name || 'Admin'}</p>
+              <p className="text-[10px] text-[#6B7280]">{user?.role || 'Admin'}</p>
             </div>
             <ChevronDown className="h-3.5 w-3.5 text-[#6B7280]" />
           </button>
@@ -195,8 +210,8 @@ export function AdminTopbar({ onOpenMobileSidebar }) {
                 className="absolute right-0 mt-2 w-56 rounded-2xl border border-[#E5ECE9] bg-white p-2 shadow-xl z-40"
               >
                 <div className="px-3 py-2 border-b border-[#E5ECE9] mb-1">
-                  <p className="text-xs font-bold text-[#064E3B]">Abdul Rasheed K.P.</p>
-                  <p className="text-[11px] text-[#6B7280]">Committee Admin • 2025–2027</p>
+                  <p className="text-xs font-bold text-[#064E3B]">{user?.name || 'Admin'}</p>
+                  <p className="text-[11px] text-[#6B7280]">{user?.role} • PASC</p>
                 </div>
 
                 <Link
@@ -223,6 +238,19 @@ export function AdminTopbar({ onOpenMobileSidebar }) {
                   <ExternalLink className="h-3.5 w-3.5" />
                   View Public Website
                 </Link>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setProfileOpen(false);
+                    await logout();
+                    toast.success('Signed out successfully.');
+                    navigate('/login');
+                  }}
+                  className="mt-1 w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sign Out
+                </button>
               </motion.div>
             )}
           </AnimatePresence>

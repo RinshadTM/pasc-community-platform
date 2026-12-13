@@ -1,14 +1,19 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { CheckCircle2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { clubInfo } from '@/data/clubData';
+import { useAuth } from '@/context/AuthContext';
+import { getApiErrorMessage } from '@/services/api';
 
 const initialForm = {
   fullName: '',
   phone: '',
+  email: '',
+  password: '',
   ward: 'Ward 1 - Market',
   paymentMethod: 'UPI',
   interest: 'Arts & Cultural Wing',
@@ -16,25 +21,50 @@ const initialForm = {
 };
 
 export function MembershipModal({ open, onClose }) {
+  const { register } = useAuth();
+  const navigate = useNavigate();
   const [form, setForm] = useState(initialForm);
+  const [submitting, setSubmitting] = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.fullName.trim() || !form.phone.trim()) {
-      toast.error('Please enter your full name and phone number.');
+    if (!form.fullName.trim() || !form.phone.trim() || !form.password) {
+      toast.error('Please enter your full name, phone number, and password.');
+      return;
+    }
+    if (form.password.length < 6) {
+      toast.error('Password must be at least 6 characters.');
       return;
     }
 
-    toast.success(
-      `Application received for ${form.fullName}! Committee approval status will be shared shortly.`
-    );
-    setForm(initialForm);
-    onClose?.();
+    setSubmitting(true);
+    try {
+      const result = await register({
+        fullName: form.fullName.trim(),
+        phone: form.phone.trim(),
+        email: form.email.trim() || undefined,
+        password: form.password,
+        ward: form.ward,
+        wing: form.interest,
+        paymentMethod: form.paymentMethod,
+        notes: form.notes.trim(),
+      });
+      toast.success(
+        `Application ${result.applicationRef} received! Pending committee approval.`
+      );
+      setForm(initialForm);
+      onClose?.();
+      navigate('/member');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -76,6 +106,26 @@ export function MembershipModal({ open, onClose }) {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <Input
+            label="Email (Optional)"
+            name="email"
+            type="email"
+            value={form.email}
+            onChange={handleChange}
+            placeholder="name@example.com"
+          />
+          <Input
+            label="Portal Password"
+            name="password"
+            type="password"
+            value={form.password}
+            onChange={handleChange}
+            placeholder="Min. 6 characters"
+            required
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Select
             label="Preferred Wing"
             name="interest"
@@ -110,8 +160,8 @@ export function MembershipModal({ open, onClose }) {
         <div className="flex items-start gap-2.5 rounded-xl bg-[#ECFDF5] p-3 text-xs text-[#064E3B]">
           <CheckCircle2 className="h-4 w-4 shrink-0 text-[#047857] mt-0.5" />
           <span>
-            Demo Preview: Submissions validate locally and trigger confirmation via React Hot
-            Toast. Full backend &amp; admin approval workflow will be connected in later phases.
+            Applications enter Pending status until verified by the PASC Executive Committee. Once
+            approved, your Digital QR ID card activates in the Member Portal.
           </span>
         </div>
 
@@ -119,8 +169,8 @@ export function MembershipModal({ open, onClose }) {
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary">
-            Submit Application
+          <Button type="submit" variant="primary" disabled={submitting}>
+            {submitting ? 'Submitting...' : 'Submit Application'}
           </Button>
         </div>
       </form>

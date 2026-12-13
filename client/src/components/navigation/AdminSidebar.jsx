@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   BarChart3,
+  Bell,
   BookMarked,
   CalendarDays,
   ChevronLeft,
@@ -11,6 +12,7 @@ import {
   ExternalLink,
   FileText,
   FolderOpen,
+  Image as ImageIcon,
   LayoutDashboard,
   Settings,
   Shield,
@@ -32,6 +34,8 @@ export const adminNavGroups = [
       { label: 'Members', to: '/admin/members', icon: Users },
       { label: 'Committee', to: '/admin/committee', icon: Shield },
       { label: 'Events', to: '/admin/events', icon: CalendarDays },
+      { label: 'Gallery', to: '/admin/gallery', icon: ImageIcon },
+      { label: 'Announcements', to: '/admin/announcements', icon: Bell },
     ],
   },
   {

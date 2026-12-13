@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
@@ -28,46 +28,73 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { AnimatedCounter } from '@/components/ui/AnimatedCounter';
 import { PageTransition, StaggerGrid, StaggerItem } from '@/components/motion/MotionPrimitives';
-import {
-  adminMembers,
-  memberGrowthSeries,
-  paymentCollectionSeries,
-  paymentsLedger,
-  recentActivitiesFeed,
-} from '@/data/adminData';
+import { api, getApiErrorMessage } from '@/services/api';
 import { formatCurrency, formatDate } from '@/utils/formatters';
 
 export function AdminDashboardPage() {
-  const [members, setMembers] = useState(adminMembers);
+  const [dashboard, setDashboard] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  const pendingApprovals = members.filter((m) => m.status === 'Pending');
-  const recentPayments = paymentsLedger.slice(0, 4);
-
-  const handleDecision = (memberId, status) => {
-    setMembers((prev) => prev.map((m) => (m.id === memberId ? { ...m, status } : m)));
-    toast.success(`Member ${status.toLowerCase()} successfully.`);
+  const fetchDashboard = async () => {
+    try {
+      const res = await api.get('/dashboard/admin');
+      setDashboard(res.data?.data || null);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Failed to load dashboard overview.'));
+    } finally {
+      setLoading(false);
+    }
   };
+
+  useEffect(() => {
+    fetchDashboard();
+  }, []);
+
+  const handleDecision = async (memberMongoId, status) => {
+    try {
+      await api.patch(`/members/${memberMongoId}/status`, { status });
+      toast.success(`Member ${status.toLowerCase()} successfully.`);
+      await fetchDashboard();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    }
+  };
+
+  const kpiData = dashboard?.kpis || {
+    totalActiveMembers: 0,
+    feeCollectedCurrentYear: 0,
+    paidReceiptsCount: 0,
+    pendingApprovalsCount: 0,
+    upcomingEventsCount: 0,
+    nextEventTitle: 'Upcoming program',
+  };
+
+  const pendingApprovals = dashboard?.pendingApprovals || [];
+  const recentPayments = dashboard?.recentPayments || [];
+  const recentActivities = dashboard?.recentActivities || [];
+  const memberGrowthSeries = dashboard?.charts?.memberGrowthSeries || [];
+  const paymentCollectionSeries = dashboard?.charts?.paymentCollectionSeries || [];
 
   const kpis = [
     {
       label: 'Total Active Members',
-      value: 248,
+      value: kpiData.totalActiveMembers,
       suffix: '',
       prefix: '',
-      trend: '+9 this month',
+      trend: 'Verified active directory',
       icon: Users,
     },
     {
-      label: '2026 Fee Collected',
-      value: 66900,
+      label: `${new Date().getFullYear()} Fee Collected`,
+      value: kpiData.feeCollectedCurrentYear,
       prefix: '₹',
       suffix: '',
-      trend: '223 × ₹300 settled',
+      trend: `${kpiData.paidReceiptsCount} × ₹300 settled`,
       icon: CreditCard,
     },
     {
       label: 'Pending Approvals',
-      value: pendingApprovals.length,
+      value: kpiData.pendingApprovalsCount,
       prefix: '',
       suffix: '',
       trend: 'Awaiting committee review',
@@ -75,10 +102,10 @@ export function AdminDashboardPage() {
     },
     {
       label: 'Upcoming Events',
-      value: 4,
+      value: kpiData.upcomingEventsCount,
       prefix: '',
       suffix: '',
-      trend: 'Next: Kalotsavam Dec 27',
+      trend: `Next: ${kpiData.nextEventTitle}`,
       icon: CalendarDays,
     },
   ];
@@ -133,7 +160,7 @@ export function AdminDashboardPage() {
                       />
                     </p>
                     <p className="mt-1 text-sm font-semibold text-[#1F2937]">{kpi.label}</p>
-                    <p className="mt-0.5 text-xs text-[#6B7280]">{kpi.trend}</p>
+                    <p className="mt-0.5 text-xs text-[#6B7280] truncate">{kpi.trend}</p>
                   </div>
                 </Card>
               </StaggerItem>
@@ -147,10 +174,10 @@ export function AdminDashboardPage() {
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
-                  <CardTitle>Member Growth (H2 2026)</CardTitle>
+                  <CardTitle>Member Growth (6 Months)</CardTitle>
                   <CardDescription>Cumulative verified members vs monthly target</CardDescription>
                 </div>
-                <Badge variant="emerald">+26% YoY</Badge>
+                <Badge variant="emerald">Live DB</Badge>
               </div>
             </CardHeader>
             <CardContent className="h-72 pt-2">
@@ -164,7 +191,7 @@ export function AdminDashboardPage() {
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E5ECE9" vertical={false} />
                   <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#6B7280' }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 12, fill: '#6B7280' }} axisLine={false} tickLine={false} domain={[180, 260]} />
+                  <YAxis tick={{ fontSize: 12, fill: '#6B7280' }} axisLine={false} tickLine={false} />
                   <Tooltip
                     contentStyle={{
                       borderRadius: '12px',
@@ -233,7 +260,9 @@ export function AdminDashboardPage() {
               </div>
             </CardHeader>
             <CardContent className="space-y-3">
-              {pendingApprovals.length === 0 ? (
+              {loading ? (
+                <p className="text-xs text-[#6B7280]">Loading pending applications...</p>
+              ) : pendingApprovals.length === 0 ? (
                 <div className="rounded-xl bg-[#ECFDF5] p-4 text-center text-xs font-medium text-[#064E3B]">
                   All pending membership requests have been reviewed!
                 </div>
@@ -246,13 +275,13 @@ export function AdminDashboardPage() {
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-[#1F2937] truncate">{m.name}</p>
                       <p className="text-xs text-[#6B7280]">
-                        {m.ward} • {m.feeStatus === 'Paid' ? 'Fee Paid' : 'Fee Pending'}
+                        {m.ward} • {m.id}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => handleDecision(m.id, 'Approved')}
+                        onClick={() => handleDecision(m.mongoId, 'Approved')}
                         aria-label={`Approve ${m.name}`}
                         className="rounded-lg bg-[#047857] p-1.5 text-white hover:bg-[#064E3B] cursor-pointer"
                       >
@@ -260,7 +289,7 @@ export function AdminDashboardPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDecision(m.id, 'Rejected')}
+                        onClick={() => handleDecision(m.mongoId, 'Rejected')}
                         aria-label={`Reject ${m.name}`}
                         className="rounded-lg bg-red-50 p-1.5 text-red-600 hover:bg-red-100 cursor-pointer"
                       >
@@ -316,14 +345,14 @@ export function AdminDashboardPage() {
               <CardDescription>Audit log highlights</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3.5">
-              {recentActivitiesFeed.map((act) => (
+              {recentActivities.map((act) => (
                 <div key={act.id} className="flex items-start gap-2.5">
                   <div className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#ECFDF5] text-[#047857]">
                     <Clock className="h-3.5 w-3.5" />
                   </div>
                   <div>
                     <p className="text-xs font-medium text-[#1F2937] leading-snug">{act.title}</p>
-                    <p className="mt-0.5 text-[11px] text-[#6B7280]">{act.time}</p>
+                    <p className="mt-0.5 text-[11px] text-[#6B7280]">{formatDate(act.createdAt)}</p>
                   </div>
                 </div>
               ))}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { CheckCircle2, CreditCard, Plus, Receipt, Search, Wallet } from 'lucide-react';
 import { AdminLayout } from '@/layouts/AdminLayout';
@@ -17,24 +17,54 @@ import {
   TableRow,
 } from '@/components/ui/Table';
 import { PageTransition } from '@/components/motion/MotionPrimitives';
-import { paymentsLedger } from '@/data/adminData';
+import { api, getApiErrorMessage } from '@/services/api';
 import { formatCurrency, formatDate } from '@/utils/formatters';
 
 export function PaymentsPage() {
-  const [payments, setPayments] = useState(paymentsLedger);
-  const [yearFilter, setYearFilter] = useState('2026');
+  const [payments, setPayments] = useState([]);
+  const [members, setMembers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [yearFilter, setYearFilter] = useState('All');
   const [methodFilter, setMethodFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [receiptModal, setReceiptModal] = useState(null);
+  const [verifyModal, setVerifyModal] = useState(null);
+  const [verifyRef, setVerifyRef] = useState('');
   const [addModal, setAddModal] = useState(false);
 
   const [newPayment, setNewPayment] = useState({
+    memberId: '',
     memberName: '',
-    memberId: 'PASC-2026-011',
-    year: 2026,
+    year: new Date().getFullYear(),
     method: 'UPI',
     reference: '',
+    verifyNow: true,
   });
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [payRes, memRes] = await Promise.all([api.get('/payments'), api.get('/members')]);
+      setPayments(payRes.data?.data?.payments || []);
+      const memList = memRes.data?.data?.members || [];
+      setMembers(memList);
+      if (memList[0] && !newPayment.memberId) {
+        setNewPayment((prev) => ({
+          ...prev,
+          memberId: memList[0].id,
+          memberName: memList[0].name,
+        }));
+      }
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Failed to fetch payments ledger.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
 
   const filtered = payments.filter((p) => {
     const matchesYear = yearFilter === 'All' || String(p.year) === yearFilter;
@@ -51,54 +81,96 @@ export function PaymentsPage() {
   const pendingItems = payments.filter((p) => p.status === 'Pending');
   const totalCollected = paidItems.reduce((sum, p) => sum + p.amount, 0);
 
-  const markAsPaid = (id) => {
-    setPayments((prev) =>
-      prev.map((p) =>
-        p.id === id
-          ? {
-              ...p,
-              status: 'Paid',
-              paidAt: new Date().toISOString().slice(0, 10),
-              reference: p.method === 'UPI' ? `UPI/${Date.now().toString().slice(-10)}` : `CASH-BK-${Math.floor(100 + Math.random() * 899)}`,
-            }
-          : p
-      )
+  const openVerifyDialog = (payment) => {
+    setVerifyModal(payment);
+    setVerifyRef(
+      payment.upiTransactionId ||
+        (payment.reference &&
+        payment.reference !== 'Awaiting Confirmation' &&
+        payment.reference !== 'Awaiting UPI Verification' &&
+        payment.reference !== 'Due at Office'
+          ? payment.reference
+          : '')
     );
-    toast.success('Payment marked as Paid & receipt generated.');
   };
 
-  const handleRecordPayment = (e) => {
+  const handleConfirmVerification = async (e) => {
     e.preventDefault();
-    if (!newPayment.memberName.trim()) {
-      toast.error('Please enter member name.');
+    if (!verifyModal) return;
+    if (verifyModal.method === 'UPI' && verifyRef.trim().length < 4) {
+      toast.error('Please enter the verified UPI Transaction ID / Reference.');
       return;
     }
-    const created = {
-      id: `RCP-${newPayment.year}-${Math.floor(500 + Math.random() * 400)}`,
-      memberId: newPayment.memberId,
-      memberName: newPayment.memberName.trim(),
-      year: Number(newPayment.year),
-      amount: 300,
-      method: newPayment.method,
-      status: 'Paid',
-      paidAt: new Date().toISOString().slice(0, 10),
-      reference:
-        newPayment.reference.trim() ||
-        (newPayment.method === 'UPI' ? 'UPI/VERIFIED-DESK' : 'CASH-OFFICE-REC'),
-    };
-    setPayments((prev) => [created, ...prev]);
-    setAddModalOpen(false);
-    setNewPayment({
-      memberName: '',
-      memberId: 'PASC-2026-011',
-      year: 2026,
-      method: 'UPI',
-      reference: '',
-    });
-    toast.success(`₹300 payment recorded for ${created.memberName}.`);
+
+    try {
+      const res = await api.patch(`/payments/${verifyModal.mongoId}/verify`, {
+        action: 'verify',
+        reference: verifyRef.trim(),
+      });
+      const updated = res.data?.data?.payment;
+      setPayments((prev) => prev.map((p) => (p.mongoId === verifyModal.mongoId ? updated : p)));
+      setVerifyModal(null);
+      toast.success('Payment verified and marked as Paid!');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    }
   };
 
-  const setAddModalOpen = setAddModal;
+  const handleRecordPayment = async (e) => {
+    e.preventDefault();
+    if (!newPayment.memberId && !newPayment.memberName.trim()) {
+      toast.error('Please select a member.');
+      return;
+    }
+    if (newPayment.method === 'UPI' && newPayment.verifyNow && newPayment.reference.trim().length < 4) {
+      toast.error('Enter a valid UPI Transaction ID to mark UPI payment as verified.');
+      return;
+    }
+
+    try {
+      const res = await api.post('/payments', {
+        ...newPayment,
+        year: Number(newPayment.year),
+      });
+      const created = res.data?.data?.payment;
+      setPayments((prev) => [created, ...prev]);
+      setAddModal(false);
+      setNewPayment((prev) => ({
+        ...prev,
+        reference: '',
+      }));
+      toast.success(res.data?.message || `₹300 payment recorded for ${created.memberName}.`);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    }
+  };
+
+  const downloadReceipt = (receipt) => {
+    const content = [
+      'PARAKKALMUKKU ARTS & CULTURAL CLUB (PASC)',
+      'OFFICIAL MEMBERSHIP FEE RECEIPT',
+      '------------------------------------------',
+      `Receipt ID      : ${receipt.id}`,
+      `Member Name     : ${receipt.memberName}`,
+      `Member ID       : ${receipt.memberId}`,
+      `Subscription Yr : ${receipt.year}`,
+      `Amount Paid     : INR ${receipt.amount}`,
+      `Payment Method  : ${receipt.method}`,
+      `Reference       : ${receipt.reference}`,
+      `Verification    : ${receipt.verificationStatus || 'Verified'}`,
+      `Date            : ${formatDate(receipt.paidAt)}`,
+    ].join('\n');
+
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${receipt.id}.txt`;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast.success(`Receipt ${receipt.id} downloaded.`);
+    setReceiptModal(null);
+  };
 
   return (
     <AdminLayout>
@@ -109,7 +181,7 @@ export function PaymentsPage() {
               Membership Fee Management (₹300 / Year)
             </h2>
             <p className="text-sm text-[#6B7280]">
-              Track annual Cash &amp; UPI subscriptions, pending dues, and receipts.
+              Track annual Cash &amp; UPI subscriptions, verify UPI references, and issue receipts.
             </p>
           </div>
           <Button variant="primary" onClick={() => setAddModal(true)}>
@@ -157,7 +229,7 @@ export function PaymentsPage() {
               <AnimatedCounter value={pendingItems.length} />
             </p>
             <p className="mt-1 text-xs text-[#6B7280]">
-              {formatCurrency(pendingItems.length * 300)} awaiting settlement
+              {formatCurrency(pendingItems.length * 300)} awaiting verification
             </p>
           </Card>
         </div>
@@ -200,46 +272,85 @@ export function PaymentsPage() {
             </tr>
           </TableHeader>
           <TableBody>
-            {filtered.map((p) => (
-              <TableRow key={p.id}>
-                <TableCell>
-                  <p className="font-mono text-xs font-semibold text-[#064E3B]">{p.id}</p>
-                  <p className="text-[11px] text-[#6B7280]">{formatDate(p.paidAt)}</p>
-                </TableCell>
-                <TableCell>
-                  <p className="font-semibold text-[#1F2937]">{p.memberName}</p>
-                  <p className="font-mono text-[11px] text-[#6B7280]">{p.memberId}</p>
-                </TableCell>
-                <TableCell className="font-mono text-xs">{p.year}</TableCell>
-                <TableCell>
-                  <Badge variant={p.method === 'UPI' ? 'emerald' : 'gold'}>{p.method}</Badge>
-                  <p className="mt-1 font-mono text-[11px] text-[#6B7280]">{p.reference}</p>
-                </TableCell>
-                <TableCell className="font-mono font-bold text-[#064E3B]">
-                  {formatCurrency(p.amount)}
-                </TableCell>
-                <TableCell>
-                  <Badge variant={p.status === 'Paid' ? 'success' : 'warning'} dot>
-                    {p.status}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-right">
-                  {p.status === 'Pending' ? (
-                    <Button variant="primary" size="sm" onClick={() => markAsPaid(p.id)}>
-                      Mark Paid
-                    </Button>
-                  ) : (
-                    <Button variant="outline" size="sm" onClick={() => setReceiptModal(p)}>
-                      <Receipt className="h-3.5 w-3.5" />
-                      Receipt
-                    </Button>
-                  )}
+            {loading ? (
+              <TableRow>
+                <TableCell colSpan={7} className="text-center text-sm text-[#6B7280] py-8">
+                  Loading payment ledger...
                 </TableCell>
               </TableRow>
-            ))}
+            ) : (
+              filtered.map((p) => (
+                <TableRow key={p.mongoId}>
+                  <TableCell>
+                    <p className="font-mono text-xs font-semibold text-[#064E3B]">{p.id}</p>
+                    <p className="text-[11px] text-[#6B7280]">{formatDate(p.paidAt)}</p>
+                  </TableCell>
+                  <TableCell>
+                    <p className="font-semibold text-[#1F2937]">{p.memberName}</p>
+                    <p className="font-mono text-[11px] text-[#6B7280]">{p.memberId}</p>
+                  </TableCell>
+                  <TableCell className="font-mono text-xs">{p.year}</TableCell>
+                  <TableCell>
+                    <Badge variant={p.method === 'UPI' ? 'emerald' : 'gold'}>{p.method}</Badge>
+                    <p className="mt-1 font-mono text-[11px] text-[#6B7280]">{p.reference}</p>
+                  </TableCell>
+                  <TableCell className="font-mono font-bold text-[#064E3B]">
+                    {formatCurrency(p.amount)}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={p.status === 'Paid' ? 'success' : p.status === 'Rejected' ? 'danger' : 'warning'} dot>
+                      {p.status}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {p.status === 'Pending' ? (
+                      <Button variant="primary" size="sm" onClick={() => openVerifyDialog(p)}>
+                        Verify &amp; Mark Paid
+                      </Button>
+                    ) : (
+                      <Button variant="outline" size="sm" onClick={() => setReceiptModal(p)}>
+                        <Receipt className="h-3.5 w-3.5" />
+                        Receipt
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
           </TableBody>
         </Table>
       </PageTransition>
+
+      {/* Verify Payment Modal */}
+      <Modal
+        open={Boolean(verifyModal)}
+        onClose={() => setVerifyModal(null)}
+        title="Verify Membership Payment"
+        subtitle={verifyModal ? `${verifyModal.id} • ${verifyModal.memberName} (${verifyModal.method})` : ''}
+      >
+        {verifyModal && (
+          <form onSubmit={handleConfirmVerification} className="space-y-4">
+            <p className="text-xs text-[#4B5563]">
+              Confirm the transaction reference before marking this ₹{verifyModal.amount} {verifyModal.method} payment as verified and paid.
+            </p>
+            <Input
+              label={verifyModal.method === 'UPI' ? 'Verified UPI Transaction ID / UTR' : 'Cash Receipt Book No.'}
+              value={verifyRef}
+              onChange={(e) => setVerifyRef(e.target.value)}
+              placeholder={verifyModal.method === 'UPI' ? 'e.g., UPI/634218990412' : 'e.g., CASH-BK-092'}
+              required={verifyModal.method === 'UPI'}
+            />
+            <div className="flex justify-end gap-2.5 pt-2">
+              <Button variant="ghost" onClick={() => setVerifyModal(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary">
+                Confirm Paid
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       {/* Receipt Preview Modal */}
       <Modal
@@ -277,15 +388,8 @@ export function PaymentsPage() {
               </div>
             </div>
             <div className="flex justify-end">
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => {
-                  toast.success(`Receipt ${receiptModal.id} downloaded.`);
-                  setReceiptModal(null);
-                }}
-              >
-                Download Receipt PDF
+              <Button variant="primary" size="sm" onClick={() => downloadReceipt(receiptModal)}>
+                Download Receipt
               </Button>
             </div>
           </div>
@@ -300,13 +404,25 @@ export function PaymentsPage() {
         subtitle="Standard PASC Annual Fee: ₹300"
       >
         <form onSubmit={handleRecordPayment} className="space-y-4">
-          <Input
-            label="Member Name"
-            value={newPayment.memberName}
-            onChange={(e) => setNewPayment({ ...newPayment, memberName: e.target.value })}
-            placeholder="e.g., Arjun Menon"
-            required
-          />
+          <Select
+            label="Select Member"
+            value={newPayment.memberId}
+            onChange={(e) => {
+              const selected = members.find((m) => m.id === e.target.value);
+              setNewPayment({
+                ...newPayment,
+                memberId: e.target.value,
+                memberName: selected?.name || '',
+              });
+            }}
+          >
+            {members.map((m) => (
+              <option key={m.mongoId} value={m.id}>
+                {m.name} ({m.id})
+              </option>
+            ))}
+          </Select>
+
           <div className="grid grid-cols-2 gap-4">
             <Select
               label="Year"
@@ -315,6 +431,7 @@ export function PaymentsPage() {
             >
               <option value="2026">2026</option>
               <option value="2025">2025</option>
+              <option value="2024">2024</option>
             </Select>
             <Select
               label="Payment Method"
@@ -329,8 +446,17 @@ export function PaymentsPage() {
             label="Transaction / Book Reference"
             value={newPayment.reference}
             onChange={(e) => setNewPayment({ ...newPayment, reference: e.target.value })}
-            placeholder="UPI ID or Cash Receipt Book No."
+            placeholder="UPI Transaction ID or Cash Receipt Book No."
           />
+          <label className="flex items-center gap-2 text-xs text-[#374151] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={newPayment.verifyNow}
+              onChange={(e) => setNewPayment({ ...newPayment, verifyNow: e.target.checked })}
+              className="h-4 w-4 accent-[#047857]"
+            />
+            Mark verified &amp; Paid immediately (requires UPI Transaction ID for UPI)
+          </label>
           <div className="flex justify-end gap-2.5 pt-2">
             <Button variant="ghost" onClick={() => setAddModal(false)}>
               Cancel

@@ -1,31 +1,28 @@
-# PASC Parakkalmukku — Club Management System
+# PASC Client
 
-Full-stack MERN club management platform for **PASC Parakkalmukku** (Arts & Cultural Club, Kerala, India) supporting 100–300+ members, ₹300 annual fee tracking (Cash & UPI), committee approval workflows, bilingual English & Malayalam UI/content, digital QR ID cards, club constitution (*Niyamavali*), meetings, documents, events, gallery, and transparent financial accounting.
+React 19 + Vite + Tailwind CSS 4 frontend for the PASC (Parakkalmukku Arts & Cultural Club)
+management platform. See the [root README](../README.md) for the full project overview.
 
-## Structure
-- `api/` — Node.js, Express.js, MongoDB + Mongoose, JWT + bcrypt REST API
-- `web/` — React + Vite + Tailwind CSS + i18next frontend
+## Develop
 
-## Setup
-
-### 1. Configure MongoDB & Environment
-Edit `api/.env` (created from `api/.env.example`) and set `MONGODB_URI` to your local MongoDB or MongoDB Atlas connection string, plus a strong `JWT_SECRET`.
-
-### 2. Seed Initial Club Data & Admin Account
 ```bash
-cd api
-npm run seed
+npm install
+npm run dev       # http://localhost:5173
 ```
-Default seeded admin credentials come from `api/.env` (`ADMIN_DEFAULT_PHONE` / `ADMIN_DEFAULT_PASSWORD`).
 
-### 3. Run API & Web Dev Servers
+## Build & preview
+
 ```bash
-# Terminal 1
-cd api
-npm run dev
-
-# Terminal 2
-cd web
-npm run dev
+npm run build     # outputs to dist/
+npm run preview   # serve the production build locally
 ```
-Open `http://localhost:5173`.
+
+## Notes
+
+- Demo data lives in `src/data/` — the app is fully interactive without a backend.
+- The hero video is optional: place `sports-hero.mp4` in `public/videos/` to enable it;
+  otherwise an animated SVG backdrop is rendered automatically.
+- Public site routes: `/`, `/about`, `/committee`, `/events`, `/gallery`, `/contact`, `/register`
+- Admin console routes: `/admin/dashboard`, `/admin/members`, `/admin/payments`,
+  `/admin/events`, `/admin/minutes`, `/admin/rules`, `/admin/documents`, `/admin/reports`,
+  `/admin/settings`

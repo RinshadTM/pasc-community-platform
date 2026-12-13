@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Calendar, Clock, MapPin, Search, TicketCheck, Users } from 'lucide-react';
 import { PublicLayout } from '@/layouts/PublicLayout';
@@ -8,17 +8,29 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { PageTransition } from '@/components/motion/MotionPrimitives';
-import { adminEventsList } from '@/data/adminData';
+import { adminEventsList as fallbackEvents } from '@/data/adminData';
+import { api, getApiErrorMessage } from '@/services/api';
 import { cn } from '@/utils/cn';
 
 const categories = ['All', 'Cultural Festival', 'Governance', 'Sports', 'Workshop'];
 
 export function EventsPage() {
+  const [events, setEvents] = useState(fallbackEvents);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   const [reserved, setReserved] = useState([]);
 
-  const filtered = adminEventsList.filter((ev) => {
+  useEffect(() => {
+    api
+      .get('/events')
+      .then((res) => {
+        const list = res.data?.data?.events;
+        if (Array.isArray(list)) setEvents(list);
+      })
+      .catch(() => {});
+  }, []);
+
+  const filtered = events.filter((ev) => {
     const matchesCat = category === 'All' || ev.category === category;
     const matchesSearch =
       ev.title.toLowerCase().includes(search.toLowerCase()) ||
@@ -26,7 +38,7 @@ export function EventsPage() {
     return matchesCat && matchesSearch;
   });
 
-  const handleRsvp = (ev) => {
+  const handleRsvp = async (ev) => {
     if (ev.status === 'Completed') {
       toast('This event has already concluded.', { icon: '📅' });
       return;
@@ -35,8 +47,17 @@ export function EventsPage() {
       toast('Seat already reserved for this event.', { icon: '🎟️' });
       return;
     }
-    setReserved((prev) => [...prev, ev.id]);
-    toast.success(`Seat confirmed for ${ev.title}!`);
+    try {
+      const res = await api.post(`/events/${ev.id}/rsvp`, {});
+      const updated = res.data?.data?.event;
+      if (updated) {
+        setEvents((prev) => prev.map((item) => (item.id === ev.id ? updated : item)));
+      }
+      setReserved((prev) => [...prev, ev.id]);
+      toast.success(res.data?.message || `Seat confirmed for ${ev.title}!`);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    }
   };
 
   return (
@@ -125,7 +146,7 @@ export function EventsPage() {
                             <div className="flex items-center gap-2">
                               <Users className="h-3.5 w-3.5 text-[#047857]" />
                               <span>
-                                {ev.registrations + (isReserved ? 1 : 0)} / {ev.capacity} registered
+                                {ev.registrations} / {ev.capacity} registered
                               </span>
                             </div>
                           </div>

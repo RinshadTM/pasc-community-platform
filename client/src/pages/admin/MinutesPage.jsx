@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   CheckCircle2,
@@ -7,6 +7,7 @@ import {
   FileText,
   Plus,
   Search,
+  Trash2,
   UploadCloud,
   Users,
 } from 'lucide-react';
@@ -17,25 +18,44 @@ import { Button } from '@/components/ui/Button';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { PageTransition } from '@/components/motion/MotionPrimitives';
-import { meetingMinutesData } from '@/data/adminData';
+import { api, API_BASE_URL, getApiErrorMessage } from '@/services/api';
 import { formatDate } from '@/utils/formatters';
 
 export function MinutesPage() {
-  const [minutes, setMinutes] = useState(meetingMinutesData);
+  const [minutes, setMinutes] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [previewItem, setPreviewItem] = useState(null);
   const [uploadModal, setUploadModal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const [newMinutes, setNewMinutes] = useState({
     title: '',
-    date: '2026-12-12',
+    date: new Date().toISOString().slice(0, 10),
     chairperson: 'Abdul Rasheed K.P.',
     attendeesCount: 12,
     summary: '',
     resolutionsText: '',
     fileName: 'PASC_Meeting_Minutes.pdf',
+    file: null,
   });
+
+  const loadMinutes = async () => {
+    setLoading(true);
+    try {
+      const res = await api.get('/minutes');
+      setMinutes(res.data?.data?.minutes || []);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadMinutes();
+  }, []);
 
   const filtered = minutes.filter((m) => {
     const matchesStatus = statusFilter === 'All' || m.status === statusFilter;
@@ -48,47 +68,63 @@ export function MinutesPage() {
   });
 
   const handleDownload = (item) => {
-    toast.success(`Downloading ${item.fileName} (${item.fileSize})...`);
+    window.open(`${API_BASE_URL}/minutes/${item.mongoId}/download`, '_blank', 'noopener,noreferrer');
+    toast.success(`Downloading ${item.fileName}...`);
   };
 
-  const handleUpload = (e) => {
+  const handleUpload = async (e) => {
     e.preventDefault();
     if (!newMinutes.title.trim() || !newMinutes.summary.trim()) {
       toast.error('Title and summary are required.');
       return;
     }
-    const resolutions = newMinutes.resolutionsText
-      .split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean);
 
-    const created = {
-      id: `MIN-2026-${minutes.length + 13}`,
-      title: newMinutes.title.trim(),
-      date: newMinutes.date,
-      chairperson: newMinutes.chairperson,
-      attendeesCount: Number(newMinutes.attendeesCount),
-      quorum: `Met (${newMinutes.attendeesCount}/15)`,
-      status: 'Approved',
-      fileName: newMinutes.fileName || 'PASC_Minutes.pdf',
-      fileSize: '340 KB',
-      summary: newMinutes.summary.trim(),
-      resolutions:
-        resolutions.length > 0 ? resolutions : ['Minutes recorded and archived by Secretary.'],
-    };
+    setSubmitting(true);
+    try {
+      const formData = new FormData();
+      formData.append('title', newMinutes.title.trim());
+      formData.append('date', newMinutes.date);
+      formData.append('chairperson', newMinutes.chairperson);
+      formData.append('attendeesCount', String(newMinutes.attendeesCount));
+      formData.append('summary', newMinutes.summary.trim());
+      formData.append('resolutionsText', newMinutes.resolutionsText);
+      formData.append('fileName', newMinutes.fileName);
+      if (newMinutes.file) {
+        formData.append('file', newMinutes.file);
+      }
 
-    setMinutes((prev) => [created, ...prev]);
-    setUploadModal(false);
-    setNewMinutes({
-      title: '',
-      date: '2026-12-12',
-      chairperson: 'Abdul Rasheed K.P.',
-      attendeesCount: 12,
-      summary: '',
-      resolutionsText: '',
-      fileName: 'PASC_Meeting_Minutes.pdf',
-    });
-    toast.success('Meeting minutes uploaded and published!');
+      const res = await api.post('/minutes', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+
+      setMinutes((prev) => [res.data.data.minutes, ...prev]);
+      setUploadModal(false);
+      setNewMinutes({
+        title: '',
+        date: new Date().toISOString().slice(0, 10),
+        chairperson: 'Abdul Rasheed K.P.',
+        attendeesCount: 12,
+        summary: '',
+        resolutionsText: '',
+        fileName: 'PASC_Meeting_Minutes.pdf',
+        file: null,
+      });
+      toast.success('Meeting minutes uploaded and published!');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (item) => {
+    try {
+      await api.delete(`/minutes/${item.mongoId}`);
+      setMinutes((prev) => prev.filter((m) => m.mongoId !== item.mongoId));
+      toast.success('Meeting minutes deleted.');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    }
   };
 
   return (
@@ -126,49 +162,56 @@ export function MinutesPage() {
           </div>
         </Card>
 
-        <div className="space-y-4">
-          {filtered.map((item) => (
-            <Card key={item.id} hoverable className="p-6">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-                <div className="space-y-2 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="emerald">{item.id}</Badge>
-                    <Badge variant={item.status === 'Approved' ? 'success' : 'warning'} dot>
-                      {item.status}
-                    </Badge>
-                    <span className="text-xs text-[#6B7280]">{formatDate(item.date)}</span>
+        {loading ? (
+          <Card className="p-8 text-center text-sm text-[#6B7280]">Loading meeting minutes...</Card>
+        ) : (
+          <div className="space-y-4">
+            {filtered.map((item) => (
+              <Card key={item.mongoId} hoverable className="p-6">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                  <div className="space-y-2 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="emerald">{item.id}</Badge>
+                      <Badge variant={item.status === 'Approved' ? 'success' : 'warning'} dot>
+                        {item.status}
+                      </Badge>
+                      <span className="text-xs text-[#6B7280]">{formatDate(item.date)}</span>
+                    </div>
+
+                    <h3 className="text-lg font-bold text-[#064E3B]">{item.title}</h3>
+                    <p className="text-sm text-[#4B5563] leading-relaxed">{item.summary}</p>
+
+                    <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-[#6B7280]">
+                      <span>Chair: {item.chairperson}</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Users className="h-3.5 w-3.5 text-[#047857]" />
+                        {item.quorum}
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-mono">
+                        <FileText className="h-3.5 w-3.5 text-[#047857]" />
+                        {item.fileName} ({item.fileSize})
+                      </span>
+                    </div>
                   </div>
 
-                  <h3 className="text-lg font-bold text-[#064E3B]">{item.title}</h3>
-                  <p className="text-sm text-[#4B5563] leading-relaxed">{item.summary}</p>
-
-                  <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-[#6B7280]">
-                    <span>Chair: {item.chairperson}</span>
-                    <span className="inline-flex items-center gap-1">
-                      <Users className="h-3.5 w-3.5 text-[#047857]" />
-                      {item.quorum}
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-mono">
-                      <FileText className="h-3.5 w-3.5 text-[#047857]" />
-                      {item.fileName} ({item.fileSize})
-                    </span>
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <Button variant="outline" size="sm" onClick={() => setPreviewItem(item)}>
+                      <Eye className="h-4 w-4" />
+                      Preview
+                    </Button>
+                    <Button variant="primary" size="sm" onClick={() => handleDownload(item)}>
+                      <Download className="h-4 w-4" />
+                      Download PDF
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => handleDelete(item)}>
+                      <Trash2 className="h-4 w-4 text-red-600" />
+                    </Button>
                   </div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                  <Button variant="outline" size="sm" onClick={() => setPreviewItem(item)}>
-                    <Eye className="h-4 w-4" />
-                    Preview
-                  </Button>
-                  <Button variant="primary" size="sm" onClick={() => handleDownload(item)}>
-                    <Download className="h-4 w-4" />
-                    Download PDF
-                  </Button>
-                </div>
-              </div>
-            </Card>
-          ))}
-        </div>
+              </Card>
+            ))}
+          </div>
+        )}
       </PageTransition>
 
       {/* Preview Minutes Modal */}
@@ -288,14 +331,14 @@ export function MinutesPage() {
             <span className="text-xs font-semibold text-[#064E3B]">
               Select Signed PDF ({newMinutes.fileName})
             </span>
-            <span className="text-[11px] text-[#6B7280] mt-0.5">Demo uploader — PDF up to 10 MB</span>
+            <span className="text-[11px] text-[#6B7280] mt-0.5">PDF up to 10 MB</span>
             <input
               type="file"
               accept=".pdf"
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
-                if (file) setNewMinutes((prev) => ({ ...prev, fileName: file.name }));
+                if (file) setNewMinutes((prev) => ({ ...prev, fileName: file.name, file }));
               }}
             />
           </label>
@@ -304,8 +347,8 @@ export function MinutesPage() {
             <Button variant="ghost" onClick={() => setUploadModal(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
-              Publish Minutes
+            <Button type="submit" variant="primary" disabled={submitting}>
+              {submitting ? 'Publishing...' : 'Publish Minutes'}
             </Button>
           </div>
         </form>
